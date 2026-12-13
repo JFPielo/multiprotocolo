@@ -1,6 +1,7 @@
 import socket
 import json
 import argparse
+import paho.mqtt.client as mqtt
 
 class DataGatewayBridge:
     #Guardamos los puertos y el número de iteraciones
@@ -16,6 +17,7 @@ class DataGatewayBridge:
         #Primero abrimos las conexiones, una sola vez
         self.connect_tcp()
         self.start_udp_server()
+        self.start_mqtt_client()
 
         count = 0
         #Repetimos hasta llegar al límite (0 = sin fin)
@@ -28,12 +30,14 @@ class DataGatewayBridge:
             data = json.loads(trama)
             data["server_status"] = self.get_status_from_tcp(result)
             print(data)
+            self.publish_mqtt(data)
             count += 1
 
         #Cerramos las conexiones
         self.udp_socket.close()
         self.reader.close()
         self.tcp_socket.close()
+        self.client.disconnect()
 
     #Nos conectamos al servidor TCP como clientes
     def connect_tcp(self):
@@ -71,10 +75,15 @@ class DataGatewayBridge:
         #Ha llegado un NACK
         return "SIN_EVALUAR"
 
-    #Pendiente: publicar en MQTT
+    #Se conecta al bróker MQTT, una sola vez
     def start_mqtt_client(self):
-        pass
-
+        self.client = mqtt.Client()
+        self.client.connect("127.0.0.1", self.mqtt_port, 60)
+        
+    #Publica la trama con su estado
+    def publish_mqtt(self, data):
+        self.client.publish("planta1/celda1/robots/telemetria", json.dumps(data), qos=1)
+        self.client.loop()
     #Pendiente: escribir en OPC UA
     def start_opcua_client(self):
         pass
